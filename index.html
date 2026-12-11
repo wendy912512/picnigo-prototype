@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PicniGo 野餐體驗包｜Prototype V1</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar" id="topbar">
+      <button class="icon-btn" id="backBtn" aria-label="返回" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="brand" id="brand" data-go="home" role="link" tabindex="0">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">PicniGo</span>
+      </div>
+      <div class="topbar-title" id="topTitle"></div>
+      <div class="step-pill" id="stepPill" hidden></div>
+      <nav class="topnav desk-only" id="topnav" aria-label="主選單">
+        <button data-go="home">首頁</button>
+        <button data-go="events">季節活動</button>
+        <button data-go="pets">毛孩專區</button>
+        <button data-go="orders">我的訂單</button>
+        <button data-go="help">服務說明</button>
+        <button class="btn sun nav-cta" data-act="start">開始規劃野餐</button>
+      </nav>
+      <ol class="steps desk-only" id="stepsBar" hidden></ol>
+    </header>
+
+    <div class="progress" id="progress" hidden><div class="progress-bar" id="progressBar"></div></div>
+
+    <main id="view" class="view"></main>
+
+    <footer class="site-footer" id="siteFooter">
+      <div class="tree-strip" id="treeStrip"></div>
+      <div class="sf-inner">
+        <div>
+          <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">PicniGo</span></div>
+          <p>借一段野餐體驗。用完直接還，不用洗。</p>
+        </div>
+        <div><strong>服務</strong><button data-go="events">季節活動</button><button data-go="pets">毛孩專區</button><button data-go="help">借還規則</button></div>
+        <div><strong>取件據點（示意）</strong><span>大安森林公園・華山大草原</span><span>大稻埕碼頭河濱・美堤河濱公園</span></div>
+        <div><strong>客服專線（示意）</strong><span class="sf-phone">0800-000-520</span><span>每日 09:00–21:00</span><span>課程期末作業原型 V1，資料均為示意</span></div>
+      </div>
+    </footer>
+
+    <nav class="tabbar" id="tabbar">
+      <button data-go="home" class="tab"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>首頁</span></button>
+      <button data-go="events" class="tab"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>季節活動</span></button>
+      <button data-go="pets" class="tab"><svg viewBox="0 0 24 24"><circle cx="7" cy="9" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="9" r="2"/><path d="M8 17c0-3 2-5 4-5s4 2 4 5c0 2-2 3-4 3s-4-1-4-3z"/></svg><span>毛孩專區</span></button>
+      <button data-go="orders" class="tab"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>我的訂單</span></button>
+      <button data-go="help" class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg><span>服務說明</span></button>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 研究者用：網址加上 ?test=1 或 #test 會出現測試面板，用來計時與記錄操作 -->
+  <aside class="test-panel" id="testPanel" hidden>
+    <div class="tp-head">
+      <strong>測試面板</strong>
+      <button id="tpToggle" class="tp-mini">收合</button>
+    </div>
+    <div class="tp-body" id="tpBody">
+      <label>受測者編號 <input id="tpId" placeholder="P01"></label>
+      <div class="tp-row">
+        <button id="tpStart">開始任務</button>
+        <button id="tpReset">重設</button>
+      </div>
+      <div class="tp-timer" id="tpTimer">00:00.0</div>
+      <div class="tp-status" id="tpStatus">尚未開始</div>
+      <ol class="tp-log" id="tpLog"></ol>
+      <div class="tp-row">
+        <button id="tpExport">下載 CSV</button>
+        <button id="tpCopy">複製 CSV</button>
+      </div>
+    </div>
+  </aside>
+
+  <script src="script.js"></script>
+</body>
+</html>
