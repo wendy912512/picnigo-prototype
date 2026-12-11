@@ -1,0 +1,4 @@
+# 純靜態網站：不需要建置，直接發佈 repo 根目錄
+[build]
+  publish = "."
+  command = ""
