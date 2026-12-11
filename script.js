@@ -138,6 +138,7 @@ function go(r, opts = {}) {
   if (!opts.back && r !== route) navStack.push(route);
   route = r;
   T.log('view', r);
+  if (r === 'orders') loadMyOrders();
   render();
   window.scrollTo(0, 0);
 }
@@ -1129,6 +1130,7 @@ R.orders = () => {
         <div class="row between"><span class="code" style="font-size:14px">${o.no}</span><span class="price">${fmt(o.total)}</span></div>
         <div class="grid2"><button class="btn ghost" data-act="demo">延長租借</button><button class="btn ghost" data-act="demo">歸還說明</button></div>
       </div>` : `<div class="card center muted">目前還沒有訂單</div>`}
+    ${myOrdersHtml()}
     <h2>歷史訂單（示意）</h2>
     <div class="card"><div class="row between"><strong>夕陽音樂包</strong><span class="badge gray">已歸還</span></div><div class="small muted">11/22（六）・華山大草原 北側取件櫃</div></div>
   `;
@@ -1326,13 +1328,8 @@ document.addEventListener('click', e => {
     case 'pay': S.pay = v; render(); break;
     case 'pay-now': {
       if (!S.agree) { $('#err-agree').textContent = '請先勾選同意借還規則'; toast('請先勾選同意借還規則'); T.log('error', 'agree'); return; }
-      const d = DATES.find(x => x.id === S.date);
-      const where = S.method === 'locker' ? LOCKERS[S.place].find(l => l.id === S.lockerId).name
-        : S.method === 'store' ? STORE.name : '宅配：' + fullAddr();
-      S.order = { no: 'PG' + S.date + '-' + String(Math.floor(1000 + Math.random() * 9000)), pack: pack().name, date: d.label + ' ' + S.time, where, slot: S.method === 'delivery' ? deliveryWindow() : pickupWindow(), method: S.method, total: calc().total };
-      navStack.length = 0;
-      go('done');
-      T.finish();
+      if (el.disabled) return;
+      placeOrder(el);
       break;
     }
     case 'demo': toast('展示功能，V1 尚未開放'); break;
@@ -1421,6 +1418,7 @@ const T = {
     $('#tpLog').appendChild(li); $('#tpLog').scrollTop = 1e6;
   },
   start() {
+    this.saved = false;
     this.t0 = performance.now(); this.tEnd = null; this.events = []; $('#tpLog').innerHTML = '';
     $('#tpStatus').textContent = '計時中…';
     this.log('start', route);
@@ -1433,13 +1431,30 @@ const T = {
     this.log('done', 'QR code');
     this.tEnd = performance.now(); clearInterval(this.timer); this.tick();
     $('#tpStatus').textContent = '任務完成 ✓';
+    this.saveSession(true);
+  },
+  // 把這位受測者的紀錄存進資料庫 test_sessions 表
+  saveSession(completed) {
+    if (!db || !this.t0 || this.saved) return;
+    this.saved = true;
+    const id = (($('#tpId').value || '').trim() || 'P??').slice(0, 20);
+    db.from('test_sessions').insert({
+      participant: id, version: APP_VERSION, completed,
+      duration_s: Number(this.now().toFixed(1)),
+      path: S.direct ? 'direct' : 'ai',
+      pack_id: S.packId || null, method: S.method || null,
+      total: calc().total || null,
+      events: this.events.slice(0, 2000)
+    }).then(({ error }) => toast(error ? '測試紀錄未存入資料庫：' + error.message : `${id} 的測試紀錄已存入資料庫`));
   },
   tick() {
     const s = this.now(); const m = Math.floor(s / 60);
     $('#tpTimer').textContent = String(m).padStart(2, '0') + ':' + (s % 60).toFixed(1).padStart(4, '0');
   },
   reset() {
-    clearInterval(this.timer); this.t0 = null; this.tEnd = null; this.events = [];
+    if (this.t0 && !this.tEnd) this.saveSession(false);
+    clearInterval(this.timer); this.t0 = null; this.tEnd = null; this.events = []; this.saved = false;
+    resetDemoAvailability();
     $('#tpLog').innerHTML = ''; $('#tpTimer').textContent = '00:00.0'; $('#tpStatus').textContent = '尚未開始';
     S = initialState(); R.plan.ready = false; navStack.length = 0; go('home', { back: true });
   },
@@ -1458,6 +1473,110 @@ const T = {
   }
 };
 
+// ---------- 資料庫（Supabase） ----------
+// 公開金鑰：只能讀取方案、剩餘組數、訂單，並呼叫已開放的預約函式；無法修改或刪除資料。
+const APP_VERSION = 'V1';
+const SB_URL = 'https://swnaqhjhhaiaaharakxl.supabase.co';
+const SB_KEY = 'sb_publishable_A8_Q-xhWQvgYoB2mwRuBNQ_wGd-6gxb';
+const db = (window.supabase && window.supabase.createClient) ? window.supabase.createClient(SB_URL, SB_KEY) : null;
+let dbReady = false;
+const MY_ORDERS_KEY = 'picnigo_my_orders';
+
+function setDbStatus(t) { const el = $('#tpDb'); if (el) el.textContent = '資料庫：' + t; }
+function myOrderNos() { try { return JSON.parse(localStorage.getItem(MY_ORDERS_KEY) || '[]'); } catch (e) { return []; } }
+function saveOrderNo(no) { try { localStorage.setItem(MY_ORDERS_KEY, JSON.stringify([no, ...myOrderNos().filter(x => x !== no)].slice(0, 20))); } catch (e) { /* 無痕模式等情況存不了，略過 */ } }
+
+async function loadAvailability() {
+  if (!db) return false;
+  const { data, error } = await db.from('availability').select('place_id,date_id,remaining');
+  if (error || !data) return false;
+  data.forEach(r => { (AVAIL[r.place_id] = AVAIL[r.place_id] || {})[r.date_id] = r.remaining; });
+  return true;
+}
+
+// 開啟網站時：從資料庫讀方案與剩餘組數；讀不到就沿用程式內的示意資料
+async function loadFromDb() {
+  if (!db) { setDbStatus('未連線（使用示意資料）'); return; }
+  try {
+    const [packs, availOk] = await Promise.all([db.from('packs').select('*').order('sort'), loadAvailability()]);
+    (packs.data || []).forEach(r => {
+      const p = PACKS.find(x => x.id === r.id);
+      if (p) Object.assign(p, { name: r.name, price: r.price, min: r.min_people, max: r.max_people, desc: r.description, items: r.items, food: r.food });
+    });
+    dbReady = availOk && !packs.error;
+    setDbStatus(dbReady ? '已連線' : '連線失敗（使用示意資料）');
+    if (!H.detail) render();
+  } catch (e) { setDbStatus('連線失敗（使用示意資料）'); }
+}
+
+async function resetDemoAvailability() {
+  if (!db) return;
+  const { error } = await db.rpc('reset_demo_availability');
+  if (!error) { await loadAvailability(); toast('剩餘組數已恢復成起始值'); }
+}
+
+// 確認付款：在資料庫扣 1 組並建立訂單（同一筆交易，額滿會被拒絕）
+async function placeOrder(btn) {
+  const d = DATES.find(x => x.id === S.date);
+  const where = S.method === 'locker' ? LOCKERS[S.place].find(l => l.id === S.lockerId).name
+    : S.method === 'store' ? STORE.name : '宅配：' + fullAddr();
+  const total = calc().total;
+  let no = null;
+  if (db) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = '處理中…';
+    const { data, error } = await db.rpc('book_order', {
+      p_pack: S.packId, p_people: S.people, p_date: S.date, p_time: S.time, p_place: S.place,
+      p_method: S.method, p_locker: S.method === 'locker' ? S.lockerId : '', p_duration: S.duration,
+      p_addons: S.addons, p_total: total, p_version: APP_VERSION,
+      p_participant: T.on ? (($('#tpId').value || '').trim() || null) : null
+    });
+    btn.disabled = false; btn.textContent = label;
+    if (error && /sold_out/.test(error.message)) {
+      (AVAIL[S.place] = AVAIL[S.place] || {})[S.date] = 0;
+      const msg = '這一天剛好被訂完了，請回到上一步改選其他日期';
+      const e = $('#err-agree'); if (e) e.textContent = msg;
+      toast(msg); T.log('error', 'sold_out'); return;
+    }
+    if (error) { T.log('error', 'db：' + error.message); toast('資料庫暫時連不上，先以示意訂單完成'); }
+    else {
+      no = data; saveOrderNo(no); H.dbOrders = null;
+      if (AVAIL[S.place] && AVAIL[S.place][S.date] > 0) AVAIL[S.place][S.date] -= 1;
+    }
+  }
+  if (!no) no = 'PG' + S.date + '-' + String(Math.floor(1000 + Math.random() * 9000));
+  S.order = { no, pack: pack().name, date: d.label + ' ' + S.time, where, slot: S.method === 'delivery' ? deliveryWindow() : pickupWindow(), method: S.method, total };
+  navStack.length = 0;
+  go('done');
+  T.finish();
+}
+
+// 我的訂單：讀這台裝置下過的訂單（依訂單編號）
+async function loadMyOrders() {
+  const nos = myOrderNos();
+  if (!db || !nos.length) return;
+  const { data, error } = await db.from('orders').select('order_no,pack_id,date_id,start_time,place_id,method,locker_id,total,created_at').in('order_no', nos).order('created_at', { ascending: false });
+  if (error) return;
+  H.dbOrders = data || [];
+  if (route === 'orders') render();
+}
+
+function myOrdersHtml() {
+  const list = (H.dbOrders || []).filter(o => !S.order || o.order_no !== S.order.no);
+  if (!list.length) return '';
+  const methodName = { locker: '取件櫃', store: '門市', delivery: '宅配' };
+  return `<h2>這台裝置的訂單（資料庫）</h2>${list.map(o => {
+    const p = PACKS.find(x => x.id === o.pack_id);
+    const d = DATES.find(x => x.id === o.date_id);
+    const where = o.method === 'locker' ? ((LOCKERS[o.place_id] || []).find(l => l.id === o.locker_id) || {}).name || '' : methodName[o.method];
+    return `<div class="card stack" style="margin-bottom:10px">
+      <div class="row between"><strong>${esc(p ? p.name : o.pack_id)}</strong><span class="badge">待取件</span></div>
+      <div class="small muted">${esc((d ? d.label : o.date_id) + ' ' + o.start_time)}・${esc(where)}</div>
+      <div class="row between"><span class="code" style="font-size:14px">${esc(o.order_no)}</span><span class="price">${fmt(o.total)}</span></div>
+    </div>`;
+  }).join('')}`;
+}
+
 if (T.on) {
   $('#testPanel').hidden = false;
   $('#tpStart').onclick = () => T.start();
@@ -1469,3 +1588,4 @@ if (T.on) {
 
 $('#treeStrip').innerHTML = treeStrip();
 render();
+loadFromDb();
