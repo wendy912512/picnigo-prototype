@@ -1449,13 +1449,14 @@ const T = {
   },
   tick() {
     const s = this.now(); const m = Math.floor(s / 60);
-    $('#tpTimer').textContent = String(m).padStart(2, '0') + ':' + (s % 60).toFixed(1).padStart(4, '0');
+    const t = String(m).padStart(2, '0') + ':' + (s % 60).toFixed(1).padStart(4, '0');
+    $('#tpTimer').textContent = t; $('#tpMini').textContent = t;
   },
   reset() {
     if (this.t0 && !this.tEnd) this.saveSession(false);
     clearInterval(this.timer); this.t0 = null; this.tEnd = null; this.events = []; this.saved = false;
     resetDemoAvailability();
-    $('#tpLog').innerHTML = ''; $('#tpTimer').textContent = '00:00.0'; $('#tpStatus').textContent = '尚未開始';
+    $('#tpLog').innerHTML = ''; $('#tpTimer').textContent = '00:00.0'; $('#tpMini').textContent = '00:00.0'; $('#tpStatus').textContent = '尚未開始';
     S = initialState(); R.plan.ready = false; navStack.length = 0; go('home', { back: true });
   },
   csvText() {
@@ -1583,7 +1584,16 @@ if (T.on) {
   $('#tpReset').onclick = () => T.reset();
   $('#tpExport').onclick = () => { try { T.csv(); } catch (e) { toast('此環境無法下載，請改用「複製 CSV」'); } };
   $('#tpCopy').onclick = () => navigator.clipboard.writeText(T.csvText()).then(() => toast('已複製 CSV，可貼到試算表'), () => toast('複製失敗，請改用下載'));
-  $('#tpToggle').onclick = () => { const b = $('#tpBody'); b.hidden = !b.hidden; $('#tpToggle').textContent = b.hidden ? '展開' : '收合'; };
+  // 收合後只剩一條小標籤（含計時），放在左下角，不擋導覽列；收合狀態會記住
+  const setCollapsed = c => {
+    $('#tpBody').hidden = c; $('#tpMini').hidden = !c;
+    $('#testPanel').classList.toggle('collapsed', c);
+    $('#tpToggle').textContent = c ? '展開' : '收合';
+    $('#tpToggle').setAttribute('aria-expanded', String(!c));
+    try { localStorage.setItem('picnigo_tp_collapsed', c ? '1' : ''); } catch (e) { /* 略過 */ }
+  };
+  $('#tpToggle').onclick = () => setCollapsed(!$('#tpBody').hidden);
+  try { if (localStorage.getItem('picnigo_tp_collapsed')) setCollapsed(true); } catch (e) { /* 略過 */ }
 }
 
 $('#treeStrip').innerHTML = treeStrip();
